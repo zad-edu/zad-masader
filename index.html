@@ -1,0 +1,2449 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام حجز مركز مصادر التعلم</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        body {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        /* إصلاح القوائم المنسدلة لتفتح لأسفل بشكل طبيعي */
+        select {
+            position: relative;
+            z-index: auto;
+            background-color: white;
+        }
+        
+        /* إزالة أي قيود overflow قد تمنع ظهور القوائم */
+        .booking-form, 
+        .grade-section,
+        main.container,
+        .week-selector {
+            overflow: visible !important;
+            position: static;
+        }
+        
+        /* التأكد من أن القوائم المنسدلة تظهر بشكل صحيح */
+        .grade-section select,
+        .week-selector select,
+        #subject {
+            z-index: auto !important;
+            position: static;
+        }
+        
+        /* إزالة أي تداخل مع العناصر الأخرى */
+        .grade-section {
+            position: static;
+            z-index: auto;
+        }
+        
+        .week-selector {
+            position: static;
+            z-index: auto;
+        }
+        
+        /* الجدول والملخص بأولوية أقل */
+        #scheduleTable,
+        #bookingSummary {
+            position: static;
+            z-index: auto;
+        }
+        
+        /* إصلاح خاص للقوائم المنسدلة في المتصفحات المختلفة */
+        select:focus {
+            z-index: auto !important;
+        }
+        
+        /* إصلاح إضافي للقوائم المنسدلة */
+        .grade-section .relative {
+            position: static !important;
+        }
+        
+        /* التأكد من عدم قطع القوائم المنسدلة */
+        .bg-gradient-to-r.from-gray-50.to-blue-50 {
+            overflow: visible !important;
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #064e3b 0%, #065f46 25%, #047857 50%, #059669 75%, #10b981 100%);
+        }
+        
+        .card-shadow {
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+        }
+        
+        .card-shadow:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+        }
+        
+        .slot-available {
+            background: linear-gradient(135deg, #4ade80, #22c55e);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .slot-available::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            transition: left 0.5s;
+        }
+        
+        .slot-available:hover::before {
+            left: 100%;
+        }
+        
+        .slot-available:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 8px 25px rgba(34, 197, 94, 0.4);
+        }
+        
+        .slot-booked {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            cursor: not-allowed;
+            animation: pulse 2s infinite;
+        }
+        
+        .slot-preview {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            cursor: pointer;
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from { box-shadow: 0 0 5px rgba(245, 158, 11, 0.5); }
+            to { box-shadow: 0 0 20px rgba(245, 158, 11, 0.8); }
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+        
+        .booking-form {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .booking-form::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #667eea, #764ba2, #f093fb);
+            animation: shimmer 3s ease-in-out infinite;
+        }
+        
+        @keyframes shimmer {
+            0%, 100% { transform: translateX(-100%); }
+            50% { transform: translateX(100%); }
+        }
+        
+        .week-selector {
+            background: linear-gradient(135deg, #f8fafc, #e2e8f0);
+            border: 2px solid transparent;
+            background-clip: padding-box;
+            position: relative;
+        }
+        
+        .week-selector::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            padding: 2px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            border-radius: inherit;
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            mask-composite: exclude;
+        }
+        
+        .summary-card {
+            background: linear-gradient(135deg, #fef3c7, #fbbf24, #f59e0b);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .summary-card::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+            animation: rotate 20s linear infinite;
+            z-index: 0;
+            pointer-events: none;
+        }
+        
+        @keyframes rotate {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+            20%, 40%, 60%, 80% { transform: translateX(5px); }
+        }
+    </style>
+</head>
+<body class="min-h-full bg-gray-50">
+    <div class="gradient-bg min-h-full">
+        <header class="text-center py-12 relative overflow-hidden">
+            <div class="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent transform -skew-y-1"></div>
+            <h1 class="text-5xl font-bold text-white mb-4 relative z-10 animate-pulse">
+                <span class="inline-block animate-bounce">📚</span> 
+                نظام حجز مركز مصادر التعلم
+            </h1>
+            <h2 class="text-3xl font-semibold text-white mb-4 relative z-10 opacity-90">
+                بمدرسة أبو عبيدة للتعليم الأساسي (10 - 12)
+            </h2>
+            <p class="text-blue-100 text-xl relative z-10 animate-fade-in">
+                <span class="inline-block animate-pulse">📖</span>
+                احجز موعدك بسهولة ويسر
+                <span class="inline-block animate-pulse">📚</span>
+            </p>
+            <div class="absolute top-0 left-0 w-full h-full">
+                <div class="absolute top-10 left-10 w-4 h-4 bg-white/20 rounded-full animate-ping"></div>
+                <div class="absolute top-20 right-20 w-3 h-3 bg-white/30 rounded-full animate-ping" style="animation-delay: 1s;"></div>
+                <div class="absolute bottom-10 left-1/4 w-2 h-2 bg-white/25 rounded-full animate-ping" style="animation-delay: 2s;"></div>
+                <div class="absolute bottom-20 right-1/3 w-5 h-5 bg-white/15 rounded-full animate-ping" style="animation-delay: 0.5s;"></div>
+            </div>
+        </header>
+
+        <main class="container mx-auto px-4 pb-8">
+            <!-- اختيار الأسبوع -->
+            <div class="week-selector rounded-2xl p-6 mb-8 card-shadow">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center">
+                    <span class="inline-block animate-pulse">📅</span> 
+                    الخطوة الأولى: اختر الأسبوع
+                    <span class="inline-block animate-pulse">📅</span>
+                </h2>
+                
+
+                
+                <!-- رسالة توضيحية لنظام الحجز -->
+                <div class="bg-gradient-to-r from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-xl p-4 mb-6">
+                    <div class="flex items-center justify-center gap-2 mb-3">
+                        <span class="text-2xl animate-pulse">ℹ️</span>
+                        <h3 class="text-lg font-bold text-blue-800">نظام الحجز الأسبوعي</h3>
+                    </div>
+                    <div class="text-sm text-blue-700 space-y-2 text-center">
+                        <p><span class="font-semibold">📋 الأسبوع الحالي:</span> متاح للحجز في أي وقت</p>
+                        <p><span class="font-semibold">📅 الأسبوع التالي:</span> يفتح للحجز من يوم الخميس فقط</p>
+                        <p class="text-xs text-blue-600 mt-2">⏰ يتم تحديث النظام تلقائياً حسب اليوم الحالي</p>
+                    </div>
+                </div>
+                
+                <div class="max-w-md mx-auto">
+                    <label for="weekDropdown" class="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                        <span class="animate-bounce">🗓️</span>
+                        اختر أسبوع من السنة
+                    </label>
+                    <div class="relative">
+                        <select id="weekDropdown" onchange="selectWeekFromDropdown()" 
+                                class="w-full px-4 py-3 pl-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all bg-white appearance-none cursor-pointer">
+                            <option value="">-- اختر الأسبوع --</option>
+                        </select>
+                        <div class="absolute left-3 top-1/2 transform -translate-y-1/2 pointer-events-none">
+                            <span class="text-xl animate-pulse">📆</span>
+                        </div>
+                        <div class="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none">
+                            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- الجدول التفاعلي -->
+            <div id="scheduleTable" class="hidden bg-white rounded-2xl p-6 mb-8 card-shadow">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center">
+                    <span class="inline-block animate-pulse">🗓️</span>
+                    الخطوة الثانية: اختر اليوم والحصة
+                    <span class="inline-block animate-pulse">⏰</span>
+                </h2>
+                <div id="tableContent"></div>
+            </div>
+
+            <!-- نموذج بيانات الحجز -->
+            <div id="bookingForm" class="booking-form rounded-2xl p-6 mb-8 card-shadow hidden">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center">
+                    <span class="inline-block animate-pulse">📝</span>
+                    الخطوة الثالثة: أدخل بيانات الحجز
+                    <span class="inline-block animate-pulse">📚</span>
+                </h2>
+                
+                <form class="space-y-6">
+                    <!-- البيانات الأساسية -->
+                    <div class="grid md:grid-cols-3 gap-6">
+                        <div>
+                            <label for="teacherName" class="block text-sm font-medium text-gray-700 mb-2">اسم المعلم</label>
+                            <input type="text" id="teacherName" required 
+                                   oninput="updateTeacherPreview()"
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                        </div>
+                        
+                        <div>
+                            <label for="subject" class="block text-sm font-medium text-gray-700 mb-2">المادة</label>
+                            <div class="relative">
+                                <select id="subject" required 
+                                        class="w-full px-4 py-3 pl-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all bg-white appearance-none cursor-pointer">
+                                    <option value="">-- اختر المادة --</option>
+                                    <option value="تربية إسلامية">📿 تربية إسلامية</option>
+                                    <option value="لغة عربية">📝 لغة عربية</option>
+                                    <option value="لغة إنجليزية">🇬🇧 لغة إنجليزية</option>
+                                    <option value="رياضيات">🔢 رياضيات</option>
+                                    <option value="فيزياء">⚛️ فيزياء</option>
+                                    <option value="كيمياء">🧪 كيمياء</option>
+                                    <option value="أحياء">🧬 أحياء</option>
+                                    <option value="علوم بيئية">🌱 علوم بيئية</option>
+                                    <option value="جغرافيا">🌍 جغرافيا</option>
+                                    <option value="تاريخ">📜 تاريخ</option>
+                                    <option value="هذا وطني">🇴🇲 هذا وطني</option>
+                                    <option value="السياحة والسفر">✈️ السياحة والسفر</option>
+                                    <option value="حاسب آلي">💻 حاسب آلي</option>
+                                    <option value="تربية فنية">🎨 تربية فنية</option>
+                                    <option value="موسيقى">🎵 موسيقى</option>
+                                    <option value="تربية رياضية">⚽ تربية رياضية</option>
+                                    <option value="توجيه مهني">🎯 توجيه مهني</option>
+                                    <option value="شؤن الطلبة">👥 شؤن الطلبة</option>
+                                </select>
+                                <div class="absolute left-3 top-1/2 transform -translate-y-1/2 pointer-events-none">
+                                    <span class="text-xl animate-pulse">📚</span>
+                                </div>
+                                <div class="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none">
+                                    <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <label for="lesson" class="block text-sm font-medium text-gray-700 mb-2">الدرس</label>
+                            <input type="text" id="lesson" required 
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all">
+                        </div>
+                    </div>
+
+                    <!-- اختيار الصفوف والشعب -->
+                    <div class="bg-gradient-to-r from-gray-50 to-blue-50 p-6 rounded-xl border-2 border-blue-200">
+                        <h3 class="text-lg font-bold text-gray-800 mb-4 text-center">🎓 اختيار الصف والشعبة</h3>
+                        <div class="grid md:grid-cols-3 gap-6">
+                        <!-- الصف العاشر -->
+                        <div class="grade-section">
+                            <label for="grade10Select" class="block text-sm font-medium text-gray-700 mb-2">📘 الصف العاشر</label>
+                            <div class="relative">
+                                <select id="grade10Select" onchange="selectGradeFromDropdown(this, '10')" 
+                                        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all bg-white appearance-none cursor-pointer">
+                                    <option value="">-- اختر الشعبة --</option>
+                                    <option value="10 / 1" class="text-blue-700">10 / 1</option>
+                                    <option value="10 / 2" class="text-blue-700">10 / 2</option>
+                                    <option value="10 / 3" class="text-blue-700">10 / 3</option>
+                                    <option value="10 / 4" class="text-blue-700">10 / 4</option>
+                                    <option value="10 / 5" class="text-blue-700">10 / 5</option>
+                                    <option value="10 / 6" class="text-blue-700">10 / 6</option>
+                                    <option value="10 / 7" class="text-blue-700">10 / 7</option>
+                                    <option value="10 / 8" class="text-blue-700">10 / 8</option>
+                                    <option value="10 / 9" class="text-blue-700">10 / 9</option>
+                                    <option value="10 / 10" class="text-blue-700">10 / 10</option>
+                                    <option value="10 / 11" class="text-blue-700">10 / 11</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- الصف الحادي عشر -->
+                        <div class="grade-section">
+                            <label for="grade11Select" class="block text-sm font-medium text-gray-700 mb-2">📗 الصف الحادي عشر</label>
+                            <div class="relative">
+                                <select id="grade11Select" onchange="selectGradeFromDropdown(this, '11')" 
+                                        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all bg-white appearance-none cursor-pointer">
+                                    <option value="">-- اختر الشعبة --</option>
+                                    <option value="11 / 1" class="text-green-700">11 / 1</option>
+                                    <option value="11 / 2" class="text-green-700">11 / 2</option>
+                                    <option value="11 / 3" class="text-green-700">11 / 3</option>
+                                    <option value="11 / 4" class="text-green-700">11 / 4</option>
+                                    <option value="11 / 5" class="text-green-700">11 / 5</option>
+                                    <option value="11 / 6" class="text-green-700">11 / 6</option>
+                                    <option value="11 / 7" class="text-green-700">11 / 7</option>
+                                    <option value="11 / 8" class="text-green-700">11 / 8</option>
+                                    <option value="11 / 9" class="text-green-700">11 / 9</option>
+                                    <option value="11 / 10" class="text-green-700">11 / 10</option>
+                                    <option value="11 / 11" class="text-green-700">11 / 11</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- الصف الثاني عشر -->
+                        <div class="grade-section">
+                            <label for="grade12Select" class="block text-sm font-medium text-gray-700 mb-2">📙 الصف الثاني عشر</label>
+                            <div class="relative">
+                                <select id="grade12Select" onchange="selectGradeFromDropdown(this, '12')" 
+                                        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all bg-white appearance-none cursor-pointer">
+                                    <option value="">-- اختر الشعبة --</option>
+                                    <option value="12 / 1" class="text-purple-700">12 / 1</option>
+                                    <option value="12 / 2" class="text-purple-700">12 / 2</option>
+                                    <option value="12 / 3" class="text-purple-700">12 / 3</option>
+                                    <option value="12 / 4" class="text-purple-700">12 / 4</option>
+                                    <option value="12 / 5" class="text-purple-700">12 / 5</option>
+                                    <option value="12 / 6" class="text-purple-700">12 / 6</option>
+                                    <option value="12 / 7" class="text-purple-700">12 / 7</option>
+                                    <option value="12 / 8" class="text-purple-700">12 / 8</option>
+                                    <option value="12 / 9" class="text-purple-700">12 / 9</option>
+                                    <option value="12 / 10" class="text-purple-700">12 / 10</option>
+                                </select>
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+
+                    <!-- أزرار الحفظ والإلغاء -->
+                    <div class="text-center flex gap-4 justify-center">
+                        <button type="button" onclick="cancelBookingForm()" 
+                                class="bg-gradient-to-r from-gray-500 to-gray-600 text-white px-6 py-4 rounded-xl font-bold hover:from-gray-600 hover:to-gray-700 transition-all duration-300 shadow-lg hover:shadow-2xl transform hover:scale-105">
+                            ❌ إلغاء
+                        </button>
+                        <button type="button" onclick="confirmBooking()" 
+                                class="bg-gradient-to-r from-green-500 to-green-600 text-white px-8 py-4 rounded-xl font-bold hover:from-green-600 hover:to-green-700 transition-all duration-300 shadow-lg hover:shadow-2xl transform hover:scale-105 relative overflow-hidden group">
+                            <span class="relative z-10">💾 تأكيد الحجز</span>
+                            <div class="absolute inset-0 bg-gradient-to-r from-green-400 to-green-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+
+
+            <!-- ملخص الحجوزات -->
+            <div id="bookingSummary" class="summary-card rounded-2xl p-6 card-shadow">
+                <div class="flex justify-between items-center mb-6 relative z-10">
+                    <h2 class="text-2xl font-bold text-gray-800">📋 ملخص الحجوزات</h2>
+                    <div class="flex gap-3 flex-wrap justify-center relative z-10">
+                        <button type="button" onclick="showPastStatistics()" 
+                                class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-6 py-4 rounded-xl font-bold transition-all duration-200 shadow-lg hover:shadow-2xl transform hover:scale-110 active:scale-95 cursor-pointer select-none touch-manipulation">
+                            <span class="flex items-center gap-2 pointer-events-none">
+                                📊 إحصائيات الشهور السابقة
+                            </span>
+                        </button>
+                        <button type="button" onclick="showFutureBookings()" 
+                                class="bg-green-600 hover:bg-green-700 active:bg-green-800 text-white px-6 py-4 rounded-xl font-bold transition-all duration-200 shadow-lg hover:shadow-2xl transform hover:scale-110 active:scale-95 cursor-pointer select-none touch-manipulation">
+                            <span class="flex items-center gap-2 pointer-events-none">
+                                📅 الحجوزات المستقبلية (شهر)
+                            </span>
+                        </button>
+                        <button type="button" onclick="showAllBookings()" 
+                                class="bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-white px-6 py-4 rounded-xl font-bold transition-all duration-200 shadow-lg hover:shadow-2xl transform hover:scale-110 active:scale-95 cursor-pointer select-none touch-manipulation">
+                            <span class="flex items-center gap-2 pointer-events-none">
+                                📋 جميع الحجوزات
+                            </span>
+                        </button>
+                    </div>
+                </div>
+                <div id="summaryContent" class="text-center text-gray-600 relative z-10">اختر أسبوعاً لعرض الحجوزات</div>
+            </div>
+        </main>
+
+        <!-- قسم التواصل -->
+        <footer class="bg-gradient-to-r from-green-600 to-green-700 text-white py-8 mt-8">
+            <div class="container mx-auto px-4 text-center">
+                <div class="bg-white/10 backdrop-blur-sm rounded-2xl p-6 max-w-2xl mx-auto">
+                    <h3 class="text-2xl font-bold mb-4 flex items-center justify-center gap-3">
+                        <span class="text-3xl animate-pulse">📞</span>
+                        تواصل معنا
+                        <span class="text-3xl animate-pulse">📞</span>
+                    </h3>
+                    <p class="text-lg mb-6 leading-relaxed">
+                        لإلغاء الحجوزات أو لأية استفسارات يرجى التواصل مع مسؤول مركز المصادر
+                        <br>
+                        عبر رسائل الواتساب من هنا
+                    </p>
+                    
+                    <a href="https://wa.me/96899252274" 
+                       target="_blank" 
+                       rel="noopener noreferrer"
+                       class="inline-flex items-center justify-center bg-green-500 hover:bg-green-600 text-white w-16 h-16 rounded-full font-bold text-xl transition-all duration-300 shadow-lg hover:shadow-2xl transform hover:scale-110 group">
+                        <svg class="w-8 h-8 group-hover:animate-bounce" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488"/>
+                        </svg>
+                    </a>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // بيانات الحجوزات المحفوظة - نظام التخزين المحلي المحسن
+        let bookings = {};
+        let savedBookingData = {};
+        let selectedWeek = null;
+        let selectedWeekNumber = null;
+        let selectedGrade = null;
+
+        // إعدادات التخزين المحلي المحسن
+        const STORAGE_CONFIG = {
+            // مفاتيح التخزين المحلي
+            keys: {
+                bookings: 'school_bookings_2024_v2',
+                savedData: 'school_saved_data_2024_v2',
+                lastSync: 'school_last_sync_2024_v2',
+                backup: 'school_backup_2024_v2'
+            },
+            compressionEnabled: true,
+            encryptionEnabled: true,
+            autoSaveInterval: 5000, // حفظ كل 5 ثوان
+            backupInterval: 30000 // نسخ احتياطي كل 30 ثانية
+        };
+
+        // حالة النظام المحلي المحسن
+        let storageStatus = {
+            isOnline: true,
+            lastSync: null,
+            syncInProgress: false,
+            storageType: 'LocalStorage Enhanced',
+            dataIntegrity: true,
+            autoSave: true,
+            serverLatency: 0,
+            currentRegion: 'محلي',
+            connectionQuality: 'ممتاز',
+            syncSpeed: 'فوري',
+            dataCompression: 0,
+            encryptionLevel: 'محلي آمن'
+        };
+
+        // أسماء الأيام والشهور بالعربية
+        const dayNames = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
+        const monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 
+                           'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+        // وظائف التخزين المحلي المحسن
+        
+        // ضغط البيانات (اختياري)
+        function compressData(data) {
+            if (!STORAGE_CONFIG.compressionEnabled) return JSON.stringify(data);
+            try {
+                const jsonString = JSON.stringify(data);
+                // ضغط بسيط باستخدام base64
+                const compressed = btoa(jsonString);
+                return compressed;
+            } catch (error) {
+                console.warn('⚠️ فشل في ضغط البيانات، استخدام البيانات الأصلية');
+                return JSON.stringify(data);
+            }
+        }
+        
+        // إلغاء ضغط البيانات
+        function decompressData(compressedData) {
+            if (!STORAGE_CONFIG.compressionEnabled) return JSON.parse(compressedData);
+            try {
+                const decompressed = atob(compressedData);
+                return JSON.parse(decompressed);
+            } catch (error) {
+                console.warn('⚠️ فشل في إلغاء ضغط البيانات، محاولة تحليل مباشر');
+                try {
+                    return JSON.parse(compressedData);
+                } catch (parseError) {
+                    console.error('❌ فشل في تحليل البيانات');
+                    return {};
+                }
+            }
+        }
+        
+        // تشفير بسيط للبيانات المحلية
+        function encryptData(data) {
+            if (!STORAGE_CONFIG.encryptionEnabled) return data;
+            try {
+                // تشفير بسيط باستخدام base64 مع مفتاح ثابت
+                const key = 'school2024key';
+                let encrypted = '';
+                for (let i = 0; i < data.length; i++) {
+                    encrypted += String.fromCharCode(data.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+                }
+                return btoa(encrypted);
+            } catch (error) {
+                console.warn('⚠️ فشل في تشفير البيانات');
+                return data;
+            }
+        }
+        
+        // إلغاء تشفير البيانات
+        function decryptData(encryptedData) {
+            if (!STORAGE_CONFIG.encryptionEnabled) return encryptedData;
+            try {
+                const key = 'school2024key';
+                const encrypted = atob(encryptedData);
+                let decrypted = '';
+                for (let i = 0; i < encrypted.length; i++) {
+                    decrypted += String.fromCharCode(encrypted.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+                }
+                return decrypted;
+            } catch (error) {
+                console.warn('⚠️ فشل في إلغاء التشفير، استخدام البيانات كما هي');
+                return encryptedData;
+            }
+        }
+        
+        // فحص حالة التخزين المحلي
+        function checkLocalStorage() {
+            try {
+                const testKey = 'storage_test';
+                localStorage.setItem(testKey, 'test');
+                localStorage.removeItem(testKey);
+                storageStatus.isOnline = true;
+                storageStatus.connectionQuality = 'ممتاز';
+                return true;
+            } catch (error) {
+                console.error('❌ التخزين المحلي غير متاح:', error);
+                storageStatus.isOnline = false;
+                storageStatus.connectionQuality = 'غير متاح';
+                return false;
+            }
+        }
+        
+        // تحميل البيانات من التخزين المحلي
+        async function loadDataFromStorage() {
+            try {
+                
+                // فحص حالة التخزين المحلي
+                if (!checkLocalStorage()) {
+                    throw new Error('التخزين المحلي غير متاح');
+                }
+                
+                // تحميل البيانات من التخزين المحلي
+                const localBookings = localStorage.getItem(STORAGE_CONFIG.keys.bookings);
+                const localData = localStorage.getItem(STORAGE_CONFIG.keys.savedData);
+                const lastSync = localStorage.getItem(STORAGE_CONFIG.keys.lastSync);
+                
+                if (localBookings) {
+                    try {
+                        const decryptedBookings = decryptData(localBookings);
+                        bookings = decompressData(decryptedBookings);
+                        console.log('💾 تم تحميل الحجوزات من التخزين المحلي');
+                    } catch (error) {
+                        console.warn('⚠️ فشل في فك تشفير الحجوزات، بدء بقاعدة بيانات جديدة');
+                        bookings = {};
+                    }
+                } else {
+                    bookings = {};
+                    console.log('🆕 بدء بقاعدة بيانات جديدة للحجوزات');
+                }
+                
+                if (localData) {
+                    try {
+                        const decryptedData = decryptData(localData);
+                        savedBookingData = decompressData(decryptedData);
+                        console.log('💾 تم تحميل البيانات المحفوظة من التخزين المحلي');
+                    } catch (error) {
+                        console.warn('⚠️ فشل في فك تشفير البيانات المحفوظة');
+                        savedBookingData = {};
+                    }
+                } else {
+                    savedBookingData = {};
+                }
+                
+                if (lastSync) {
+                    storageStatus.lastSync = lastSync;
+                }
+                
+                return true;
+                
+            } catch (error) {
+                console.error('❌ خطأ في تحميل البيانات:', error.message);
+                bookings = {};
+                savedBookingData = {};
+                showStorageStatus('error');
+                return false;
+            }
+        }
+        
+        // حفظ البيانات في التخزين المحلي
+        async function saveDataToStorage() {
+            if (storageStatus.syncInProgress) {
+                return false;
+            }
+            
+            try {
+                storageStatus.syncInProgress = true;
+                showStorageStatus('saving');
+                
+                // فحص حالة التخزين المحلي
+                if (!checkLocalStorage()) {
+                    throw new Error('التخزين المحلي غير متاح');
+                }
+                
+                const currentTime = new Date().toISOString();
+                
+                // تحضير البيانات للحفظ
+                const bookingsToSave = compressData(bookings);
+                const dataToSave = compressData(savedBookingData);
+                
+                // تشفير البيانات
+                const encryptedBookings = encryptData(bookingsToSave);
+                const encryptedData = encryptData(dataToSave);
+                
+                // حفظ في التخزين المحلي
+                localStorage.setItem(STORAGE_CONFIG.keys.bookings, encryptedBookings);
+                localStorage.setItem(STORAGE_CONFIG.keys.savedData, encryptedData);
+                localStorage.setItem(STORAGE_CONFIG.keys.lastSync, currentTime);
+                
+                // حفظ نسخة احتياطية إضافية
+                const backupData = {
+                    bookings: bookings,
+                    savedData: savedBookingData,
+                    timestamp: currentTime
+                };
+                localStorage.setItem(STORAGE_CONFIG.keys.backup, encryptData(compressData(backupData)));
+                
+                storageStatus.lastSync = currentTime;
+                console.log('💾 تم حفظ البيانات في التخزين المحلي بنجاح');
+                
+                showStorageStatus('saved');
+                return true;
+                
+            } catch (error) {
+                console.error('❌ خطأ في حفظ البيانات:', error.message);
+                showStorageStatus('error');
+                return false;
+            } finally {
+                storageStatus.syncInProgress = false;
+            }
+        }
+        
+        // استعادة البيانات من النسخة الاحتياطية
+        function restoreFromBackup() {
+            try {
+                const backupData = localStorage.getItem(STORAGE_CONFIG.keys.backup);
+                
+                if (backupData) {
+                    const decryptedBackup = decryptData(backupData);
+                    const restoredData = decompressData(decryptedBackup);
+                    
+                    if (restoredData && restoredData.bookings && restoredData.timestamp) {
+                        const backupDate = new Date(restoredData.timestamp);
+                        const timeDiff = Date.now() - backupDate.getTime();
+                        
+                        // استعادة فقط إذا كانت النسخة الاحتياطية حديثة (أقل من يوم)
+                        if (timeDiff < 86400000 && Object.keys(restoredData.bookings).length > 0) {
+                            bookings = restoredData.bookings;
+                            savedBookingData = restoredData.savedData || {};
+                            console.log('🔄 تم استعادة البيانات من النسخة الاحتياطية');
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            } catch (error) {
+                console.error('❌ فشل في استعادة النسخة الاحتياطية:', error);
+                return false;
+            }
+        }
+        
+        // عرض حالة التخزين المحلي
+        function showStorageStatus(status) {
+            const existingStatus = document.getElementById('storageStatus');
+            if (existingStatus) {
+                existingStatus.remove();
+            }
+            
+            let statusHTML = '';
+            let statusClass = '';
+            let duration = 1500;
+            
+            switch (status) {
+                case 'loading':
+                    return; // لا تظهر رسالة التحميل
+                    break;
+                case 'loaded':
+                    return; // لا تظهر رسالة تحميل البيانات
+                    break;
+                case 'saving':
+                    statusHTML = `💾🔄 جاري حفظ البيانات...`;
+                    statusClass = 'bg-gradient-to-r from-blue-600 to-purple-600 animate-pulse';
+                    duration = 0;
+                    break;
+                case 'saved':
+                    statusHTML = `💾✅ تم حفظ البيانات محلياً`;
+                    statusClass = 'bg-gradient-to-r from-green-600 to-teal-600';
+                    break;
+                case 'error':
+                    statusHTML = '💾❌ خطأ في التخزين المحلي';
+                    statusClass = 'bg-gradient-to-r from-red-500 to-orange-500';
+                    duration = 3000;
+                    break;
+                default:
+                    return;
+            }
+            
+            const statusDiv = document.createElement('div');
+            statusDiv.id = 'storageStatus';
+            statusDiv.className = `fixed top-4 right-4 ${statusClass} text-white px-6 py-3 rounded-xl text-sm font-bold z-50 shadow-2xl transition-all duration-300 border border-white/20`;
+            statusDiv.innerHTML = `
+                <div class="flex items-center gap-2">
+                    <div class="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+                    <span>${statusHTML}</span>
+                </div>
+            `;
+            
+            document.body.appendChild(statusDiv);
+            
+            if (duration > 0) {
+                setTimeout(() => {
+                    if (statusDiv.parentNode) {
+                        statusDiv.style.opacity = '0';
+                        statusDiv.style.transform = 'translateX(100%)';
+                        setTimeout(() => statusDiv.remove(), 300);
+                    }
+                }, duration);
+            }
+        }
+        
+        // تحديث مؤشر حالة التخزين المحلي
+        function updateConnectionIndicator() {
+            const statusDiv = document.getElementById('connectionStatus');
+            const iconSpan = document.getElementById('connectionIcon');
+            const textP = document.getElementById('connectionText');
+            const syncTextP = document.getElementById('lastSyncText');
+            
+            if (!statusDiv || !iconSpan || !textP || !syncTextP) return;
+            
+            // تحديد حالة التخزين المحلي
+            let statusClass, iconText, statusText, syncText;
+            
+            if (storageStatus.syncInProgress) {
+                // جاري الحفظ في التخزين المحلي
+                statusClass = 'bg-gradient-to-r from-blue-50 to-indigo-50 border-2 border-blue-300 rounded-xl p-4 mb-4';
+                iconText = '💾🔄';
+                statusText = `🔄 جاري حفظ البيانات محلياً...`;
+                iconSpan.className = 'text-2xl animate-spin';
+            } else if (storageStatus.isOnline) {
+                // التخزين المحلي جاهز
+                statusClass = 'bg-gradient-to-r from-green-50 to-emerald-50 border-2 border-green-300 rounded-xl p-4 mb-4';
+                iconText = '💾✅';
+                statusText = `💾 التخزين المحلي جاهز! (${storageStatus.connectionQuality})`;
+                iconSpan.className = 'text-2xl animate-pulse';
+            } else {
+                // التخزين المحلي غير متاح
+                statusClass = 'bg-gradient-to-r from-red-50 to-orange-50 border-2 border-red-300 rounded-xl p-4 mb-4';
+                iconText = '💾❌';
+                statusText = `❌ التخزين المحلي غير متاح`;
+                iconSpan.className = 'text-2xl';
+            }
+            
+            // تحديد نص آخر حفظ
+            if (storageStatus.lastSync) {
+                const syncTime = new Date(storageStatus.lastSync).toLocaleString('ar-EG');
+                syncText = `⚡ آخر حفظ: ${syncTime} | نوع التخزين: ${storageStatus.storageType} | تشفير: ${storageStatus.encryptionLevel}`;
+            } else {
+                syncText = `⚡ حفظ تلقائي مفعل | تخزين محلي آمن | نسخ احتياطية متعددة`;
+            }
+            
+            // تطبيق التحديثات
+            statusDiv.className = statusClass;
+            iconSpan.textContent = iconText;
+            textP.textContent = statusText;
+            textP.className = 'text-sm text-center font-medium';
+            syncTextP.textContent = syncText;
+            syncTextP.className = 'text-xs text-center mt-1';
+        }
+
+        // متغيرات اختيار الصف والشعبة
+        let selectedGradeLevel = null;
+        let selectedGradeNumber = null;
+        let selectedSlotKey = null;
+        let selectedSlotInfo = null;
+
+        // اختيار الصف من القائمة المنسدلة
+        function selectGradeFromDropdown(selectElement, gradeLevel) {
+            const gradeValue = selectElement.value;
+            
+            if (!gradeValue) return;
+            
+            selectedGrade = gradeValue;
+            
+            // إعادة تعيين القوائم الأخرى
+            const allSelects = document.querySelectorAll('[id$="Select"]');
+            allSelects.forEach(select => {
+                if (select !== selectElement) {
+                    select.value = '';
+                }
+            });
+            
+            // إضافة تأثير بصري للاختيار
+            showNotification(`تم تحديد الصف ${selectedGrade} بنجاح! 📚`, 'success');
+        }
+
+        // إظهار الرسالة الختامية
+        function showFinalMessage() {
+            const finalMessage = document.createElement('div');
+            finalMessage.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
+            finalMessage.innerHTML = `
+                <div class="bg-gradient-to-br from-green-400 via-green-500 to-green-600 rounded-2xl p-8 max-w-lg mx-4 shadow-2xl text-center text-white transform scale-0 transition-all duration-500">
+                    <div class="text-6xl mb-4 animate-bounce">🎉</div>
+                    <h2 class="text-3xl font-bold mb-4">تم الحجز بنجاح!</h2>
+                    <p class="text-xl mb-6 leading-relaxed">
+                        ننتظركم في حصة تفاعلية ممتعة مع مصادر التعلم المختلفة
+                        <br>
+                        <span class="text-2xl">📚 فأهلاً ومرحباً بكم 📖</span>
+                    </p>
+                    <div class="flex justify-center gap-4 text-4xl mb-6">
+                        <span class="animate-pulse">✨</span>
+                        <span class="animate-bounce">🌟</span>
+                        <span class="animate-pulse">✨</span>
+                    </div>
+                    <button onclick="this.closest('.fixed').remove()" 
+                            class="bg-white text-green-600 px-8 py-3 rounded-xl font-bold hover:bg-gray-100 transition-all transform hover:scale-105">
+                        ممتاز! 👍
+                    </button>
+                </div>
+            `;
+            
+            document.body.appendChild(finalMessage);
+            
+            // تأثير الظهور
+            setTimeout(() => {
+                finalMessage.querySelector('.bg-gradient-to-br').style.transform = 'scale(1)';
+            }, 100);
+            
+            // إزالة تلقائية بعد 5 ثوان
+            setTimeout(() => {
+                if (finalMessage.parentNode) {
+                    finalMessage.remove();
+                }
+            }, 5000);
+        }
+
+        // تحميل البيانات المحفوظة
+        async function loadSavedData() {
+            await loadDataFromStorage();
+        }
+
+        // إنشاء القائمة المنسدلة للأسابيع
+        function generateWeekDropdown() {
+            const weekDropdown = document.getElementById('weekDropdown');
+            const today = new Date();
+            const currentYear = today.getFullYear();
+            const currentDay = today.getDay(); // 0 = الأحد، 4 = الخميس
+            
+            // مسح الخيارات الموجودة
+            weekDropdown.innerHTML = '<option value="">-- اختر الأسبوع --</option>';
+            
+            // تحديد السنة الدراسية (من سبتمبر إلى مايو)
+            let academicYear;
+            if (today.getMonth() >= 8) { // من سبتمبر فما فوق
+                academicYear = currentYear;
+            } else { // من يناير إلى أغسطس
+                academicYear = currentYear - 1;
+            }
+            
+            // بداية السنة الدراسية: أول أحد في سبتمبر
+            const septemberFirst = new Date(academicYear, 8, 1); // 1 سبتمبر
+            const firstSunday = new Date(septemberFirst);
+            const dayOfWeek = septemberFirst.getDay();
+            if (dayOfWeek !== 0) { // إذا لم يكن الأحد
+                firstSunday.setDate(septemberFirst.getDate() + (7 - dayOfWeek));
+            }
+            
+            // نهاية السنة الدراسية: آخر خميس في مايو
+            const mayLast = new Date(academicYear + 1, 4, 31); // 31 مايو
+            const lastThursday = new Date(mayLast);
+            const mayDayOfWeek = mayLast.getDay();
+            if (mayDayOfWeek < 4) { // إذا كان قبل الخميس
+                lastThursday.setDate(mayLast.getDate() - (mayDayOfWeek + 3));
+            } else if (mayDayOfWeek > 4) { // إذا كان بعد الخميس
+                lastThursday.setDate(mayLast.getDate() - (mayDayOfWeek - 4));
+            }
+            
+            // حساب عدد الأسابيع في السنة الدراسية
+            const totalWeeks = Math.ceil((lastThursday - firstSunday) / (7 * 24 * 60 * 60 * 1000)) + 1;
+            
+            // إنشاء الأسابيع
+            for (let i = 0; i < totalWeeks; i++) {
+                const weekNumber = i + 1;
+                const weekStart = new Date(firstSunday);
+                weekStart.setDate(firstSunday.getDate() + (i * 7));
+                
+                const weekEnd = new Date(weekStart);
+                weekEnd.setDate(weekStart.getDate() + 4); // الخميس (5 أيام عمل)
+                
+                // التأكد من أن الأسبوع لا يتجاوز نهاية السنة الدراسية
+                if (weekEnd > lastThursday) break;
+                
+                // تحديد ما إذا كان يمكن الحجز في هذا الأسبوع
+                const canBook = canBookInWeek(weekNumber);
+                
+                // تحديد حالة الأسبوع وتسميته
+                let weekLabel = '';
+                let statusText = '';
+                
+                const isCurrentWeek = today >= weekStart && today <= weekEnd;
+                const isPastWeek = weekEnd < today;
+                
+                if (!canBook && isPastWeek) {
+                    weekLabel = '🔒 ';
+                    statusText = ' (منتهي)';
+                } else if (!canBook && isCurrentWeek && currentDay > 3) {
+                    weekLabel = '⏰ ';
+                    statusText = ' (انتهت فترة الحجز)';
+                } else if (!canBook && !isPastWeek && !isCurrentWeek) {
+                    weekLabel = '🚫 ';
+                    statusText = ' (غير متاح للحجز)';
+                } else if (canBook && isCurrentWeek) {
+                    weekLabel = '🔥 ';
+                    statusText = ' (متاح الآن)';
+                } else if (canBook && !isCurrentWeek) {
+                    if (currentDay >= 4) {
+                        weekLabel = '✨ ';
+                        statusText = ' (متاح للحجز)';
+                    } else {
+                        weekLabel = '📅 ';
+                        statusText = ' (سيكون متاحاً الخميس)';
+                    }
+                } else {
+                    weekLabel = '📅 ';
+                }
+                
+                const option = document.createElement('option');
+                option.value = weekNumber;
+                option.disabled = !canBook;
+                option.textContent = `${weekLabel}الأسبوع ${weekNumber} - ${weekStart.getDate()} ${monthNames[weekStart.getMonth()]} إلى ${weekEnd.getDate()} ${monthNames[weekEnd.getMonth()]} ${weekStart.getFullYear()}${statusText}`;
+                
+                // تلوين الخيارات المعطلة
+                if (!canBook) {
+                    option.style.color = '#9ca3af';
+                    option.style.fontStyle = 'italic';
+                }
+                
+                weekDropdown.appendChild(option);
+            }
+        }
+
+        // حساب تاريخ بداية الأسبوع
+        function getDateOfWeek(weekNumber) {
+            const today = new Date();
+            const currentYear = today.getFullYear();
+            
+            // تحديد السنة الدراسية (من سبتمبر إلى مايو)
+            let academicYear;
+            if (today.getMonth() >= 8) { // من سبتمبر فما فوق
+                academicYear = currentYear;
+            } else { // من يناير إلى أغسطس
+                academicYear = currentYear - 1;
+            }
+            
+            // بداية السنة الدراسية: أول أحد في سبتمبر
+            const septemberFirst = new Date(academicYear, 8, 1); // 1 سبتمبر
+            const firstSunday = new Date(septemberFirst);
+            const dayOfWeek = septemberFirst.getDay();
+            if (dayOfWeek !== 0) { // إذا لم يكن الأحد
+                firstSunday.setDate(septemberFirst.getDate() + (7 - dayOfWeek));
+            }
+            
+            // حساب الأسبوع المطلوب بدءاً من أول أسبوع في السنة الدراسية
+            const weekStart = new Date(firstSunday);
+            weekStart.setDate(firstSunday.getDate() + ((weekNumber - 1) * 7));
+            
+            return weekStart;
+        }
+
+        // اختيار الأسبوع من القائمة المنسدلة
+        function selectWeekFromDropdown() {
+            const weekDropdown = document.getElementById('weekDropdown');
+            const weekNumber = parseInt(weekDropdown.value);
+            
+            if (!weekNumber) {
+                document.getElementById('scheduleTable').classList.add('hidden');
+                document.getElementById('bookingForm').classList.add('hidden');
+                return;
+            }
+            
+            selectedWeekNumber = weekNumber;
+            selectedWeek = getDateOfWeek(weekNumber);
+            
+            showScheduleTable();
+            updateSummaryForWeek();
+        }
+
+        // إظهار جدول الحصص
+        function showScheduleTable() {
+            const scheduleTable = document.getElementById('scheduleTable');
+            const tableContent = document.getElementById('tableContent');
+            
+            scheduleTable.classList.remove('hidden');
+            
+            let tableHTML = `
+                <div class="overflow-x-auto">
+                    <table class="w-full border-collapse">
+                        <thead>
+                            <tr class="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
+                                <th class="p-3 text-center font-bold">اليوم</th>
+            `;
+            
+            // إنشاء رؤوس الحصص
+            for (let period = 1; period <= 8; period++) {
+                tableHTML += `
+                    <th class="p-3 text-center font-bold min-w-24">
+                        الحصة ${period}
+                    </th>
+                `;
+            }
+            
+            tableHTML += '</tr></thead><tbody>';
+            
+            // إنشاء صفوف الأيام
+            for (let day = 0; day < 5; day++) {
+                const currentDate = new Date(selectedWeek);
+                currentDate.setDate(selectedWeek.getDate() + day);
+                
+                tableHTML += `<tr class="border-b border-gray-200">`;
+                tableHTML += `
+                    <td class="p-3 text-center font-bold bg-gray-100">
+                        <div>${dayNames[day]}</div>
+                        <div class="text-sm font-normal">${currentDate.getDate()}/${currentDate.getMonth() + 1}</div>
+                    </td>
+                `;
+                
+                for (let period = 1; period <= 8; period++) {
+                    const dateKey = `${currentDate.getFullYear()}-${currentDate.getMonth()}-${currentDate.getDate()}`;
+                    const slotKey = `${dateKey}-${period}`;
+                    
+                    const isBooked = bookings[slotKey];
+                    const slotClass = isBooked ? 'slot-booked' : 'slot-available';
+                    const slotText = isBooked ? isBooked.teacherName : 'متاح';
+                    const clickHandler = isBooked ? '' : `onclick="selectSlot('${slotKey}', '${dayNames[day]}', '${currentDate.getDate()}/${currentDate.getMonth() + 1}', ${period})"`;
+                    
+                    tableHTML += `
+                        <td class="p-2">
+                            <button class="${slotClass} w-full py-2 px-3 rounded-lg text-white font-bold text-xs leading-tight" ${clickHandler} title="${isBooked ? `${isBooked.teacherName} - ${isBooked.subject}` : 'متاح للحجز'}">
+                                ${slotText}
+                            </button>
+                        </td>
+                    `;
+                }
+                
+                tableHTML += '</tr>';
+            }
+            
+            tableHTML += '</tbody></table></div>';
+            tableContent.innerHTML = tableHTML;
+        }
+
+        // اختيار الحصة
+        function selectSlot(slotKey, dayName, dateStr, period) {
+            // التحقق من أن الحجز مسموح في هذا الأسبوع
+            if (selectedWeekNumber && !canBookInWeek(selectedWeekNumber)) {
+                const today = new Date();
+                const currentDay = today.getDay();
+                const currentWeekNumber = getCurrentWeekNumber();
+                
+                if (selectedWeekNumber > currentWeekNumber && currentDay < 4) {
+                    showNotification('لا يمكن الحجز للأسبوع التالي إلا من يوم الخميس! ⏰', 'error');
+                } else if (selectedWeekNumber < currentWeekNumber) {
+                    showNotification('لا يمكن الحجز في الأسابيع المنتهية! 🚫', 'error');
+                } else {
+                    showNotification('غير مسموح بالحجز في هذا الأسبوع حالياً! 🚫', 'error');
+                }
+                return;
+            }
+            
+            // حفظ معلومات الحصة المختارة
+            selectedSlotKey = slotKey;
+            selectedSlotInfo = { dayName, dateStr, period };
+            
+            // تحديث الحصة في الجدول لتظهر كـ "محجوز مؤقتاً"
+            updateSlotPreview(slotKey, 'جاري الحجز...');
+            
+            // إظهار نموذج البيانات
+            document.getElementById('bookingForm').classList.remove('hidden');
+            
+            showNotification(`تم اختيار ${dayName} ${dateStr} - الحصة ${period}! املأ البيانات الآن 📝`, 'success');
+        }
+
+        // تأكيد الحجز
+        async function confirmBooking() {
+            if (!selectedSlotKey || !selectedSlotInfo) {
+                showNotification('يرجى اختيار حصة أولاً من الجدول', 'error');
+                return;
+            }
+            
+            const teacherName = document.getElementById('teacherName').value;
+            const subject = document.getElementById('subject').value;
+            const lesson = document.getElementById('lesson').value;
+            
+            if (!teacherName || !subject || !lesson) {
+                showNotification('يرجى ملء جميع البيانات المطلوبة', 'error');
+                return;
+            }
+            
+            if (!selectedGrade) {
+                showNotification('يرجى اختيار الصف والشعبة', 'error');
+                return;
+            }
+            
+            // حفظ الحجز
+            bookings[selectedSlotKey] = {
+                teacherName,
+                subject,
+                lesson,
+                grade: selectedGrade,
+                dayName: selectedSlotInfo.dayName,
+                dateStr: selectedSlotInfo.dateStr,
+                period: selectedSlotInfo.period,
+                weekNumber: selectedWeekNumber
+            };
+            
+            // حفظ فوري في التخزين المحلي
+            await saveDataToStorage();
+            
+            // إعادة إنشاء الجدول
+            showScheduleTable();
+            
+            // تحديث الملخص
+            updateSummaryForWeek();
+            
+            // إخفاء النموذج وإعادة تعيين البيانات
+            document.getElementById('bookingForm').classList.add('hidden');
+            
+            // إعادة تعيين المتغيرات قبل إعادة تعيين النموذج
+            selectedSlotKey = null;
+            selectedSlotInfo = null;
+            
+            resetBookingForm();
+            
+            // إظهار رسالة النجاح
+            showFinalMessage();
+        }
+
+        // تحديث معاينة الحصة
+        function updateSlotPreview(slotKey, displayText) {
+            const slotButton = document.querySelector(`[onclick*="${slotKey}"]`);
+            if (slotButton) {
+                slotButton.textContent = displayText;
+                slotButton.className = 'slot-preview w-full py-2 px-3 rounded-lg text-white font-bold text-xs leading-tight bg-gradient-to-r from-yellow-500 to-orange-500';
+            }
+        }
+
+        // تحديث معاينة فورية عند كتابة اسم المعلم
+        function updateTeacherPreview() {
+            const teacherName = document.getElementById('teacherName').value.trim();
+            
+            if (selectedSlotKey && teacherName) {
+                updateSlotPreview(selectedSlotKey, teacherName);
+            } else if (selectedSlotKey) {
+                updateSlotPreview(selectedSlotKey, 'جاري الحجز...');
+            }
+            
+            // منع التمرير التلقائي أثناء الكتابة
+            event.preventDefault();
+            event.stopPropagation();
+        }
+
+        // إلغاء نموذج الحجز
+        function cancelBookingForm() {
+            // إعادة الحصة إلى حالة "متاح" إذا لم يتم الحفظ
+            if (selectedSlotKey) {
+                const slotButton = document.querySelector(`[onclick*="${selectedSlotKey}"]`);
+                if (slotButton) {
+                    slotButton.textContent = 'متاح';
+                    slotButton.className = 'slot-available w-full py-2 px-3 rounded-lg text-white font-bold text-xs leading-tight';
+                }
+            }
+            
+            // إخفاء النموذج
+            document.getElementById('bookingForm').classList.add('hidden');
+            
+            // إعادة تعيين البيانات
+            resetBookingForm();
+            
+            showNotification('تم إلغاء الحجز 🚫', 'error');
+        }
+
+        // إعادة تعيين النموذج
+        function resetBookingForm() {
+            document.getElementById('teacherName').value = '';
+            document.getElementById('subject').value = '';
+            document.getElementById('lesson').value = '';
+            
+            // إعادة تعيين قوائم الصفوف
+            document.getElementById('grade10Select').value = '';
+            document.getElementById('grade11Select').value = '';
+            document.getElementById('grade12Select').value = '';
+            
+            // إعادة تعيين المتغيرات
+            selectedGrade = null;
+            selectedSlotKey = null;
+            selectedSlotInfo = null;
+        }
+
+        // تحديث ملخص الحجوزات للأسبوع المحدد
+        function updateSummaryForWeek() {
+            const summaryContent = document.getElementById('summaryContent');
+            
+            if (!selectedWeekNumber) {
+                summaryContent.innerHTML = '<p class="text-center text-gray-600">اختر أسبوعاً لعرض الحجوزات</p>';
+                return;
+            }
+            
+            // فلترة الحجوزات للأسبوع المحدد
+            const weekBookings = Object.entries(bookings).filter(([key, booking]) => 
+                booking.weekNumber === selectedWeekNumber
+            );
+            
+            if (weekBookings.length === 0) {
+                summaryContent.innerHTML = '<p class="text-center text-gray-600">لا توجد حجوزات لهذا الأسبوع</p>';
+                return;
+            }
+            
+            // إنشاء جدول الملخص
+            let summaryHTML = `
+                <div class="overflow-x-auto">
+                    <table class="w-full border-collapse bg-white rounded-lg shadow-md">
+                        <thead>
+                            <tr class="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
+                                <th class="p-3 text-center font-bold">اسم المعلم</th>
+                                <th class="p-3 text-center font-bold">المادة</th>
+                                <th class="p-3 text-center font-bold">الدرس</th>
+                                <th class="p-3 text-center font-bold">الصف</th>
+                                <th class="p-3 text-center font-bold">اليوم</th>
+                                <th class="p-3 text-center font-bold">التاريخ</th>
+                                <th class="p-3 text-center font-bold">الحصة</th>
+                                <th class="p-3 text-center font-bold">إجراء</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            
+            weekBookings.forEach(([slotKey, booking]) => {
+                summaryHTML += `
+                    <tr class="border-b border-gray-200 hover:bg-gray-50">
+                        <td class="p-3 text-center">👨‍🏫 ${booking.teacherName}</td>
+                        <td class="p-3 text-center">📚 ${booking.subject}</td>
+                        <td class="p-3 text-center">📖 ${booking.lesson}</td>
+                        <td class="p-3 text-center">🎓 ${booking.grade || 'غير محدد'}</td>
+                        <td class="p-3 text-center">${booking.dayName}</td>
+                        <td class="p-3 text-center">📅 ${booking.dateStr}</td>
+                        <td class="p-3 text-center">⏰ ${booking.period}</td>
+                        <td class="p-3 text-center">
+                            <button onclick="cancelBooking('${slotKey}')" 
+                                    class="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded text-sm transition-all">
+                                ❌ إلغاء
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+            
+            summaryHTML += '</tbody></table></div>';
+            summaryContent.innerHTML = summaryHTML;
+        }
+
+        // إلغاء الحجز
+        function cancelBooking(slotKey) {
+            const customConfirm = document.createElement('div');
+            customConfirm.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
+            customConfirm.innerHTML = `
+                <div class="bg-white rounded-lg p-6 max-w-md mx-4 shadow-2xl">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4 text-center">🔒 إلغاء الحجز</h3>
+                    <p class="text-gray-600 mb-4 text-center">يرجى إدخال كلمة المرور لإلغاء الحجز</p>
+                    
+                    <div class="mb-6">
+                        <label for="cancelPassword" class="block text-sm font-medium text-gray-700 mb-2">كلمة المرور</label>
+                        <input type="password" id="cancelPassword" 
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all text-center"
+                               placeholder="أدخل كلمة المرور">
+                        <div id="passwordError" class="text-red-500 text-sm mt-2 hidden">كلمة المرور غير صحيحة!</div>
+                    </div>
+                    
+                    <div class="flex gap-4 justify-end">
+                        <button type="button" onclick="closeCancelDialog()" 
+                                class="px-4 py-2 bg-gray-300 text-gray-700 rounded hover:bg-gray-400 transition-all">
+                            إلغاء
+                        </button>
+                        <button type="button" onclick="checkPasswordAndCancel('${slotKey}')" 
+                                class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-all">
+                            🗑️ تأكيد الإلغاء
+                        </button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(customConfirm);
+            
+            // التركيز على حقل كلمة المرور
+            setTimeout(() => {
+                const passwordField = document.getElementById('cancelPassword');
+                if (passwordField) {
+                    passwordField.focus();
+                }
+            }, 100);
+            
+            // إضافة مستمع للضغط على Enter
+            const passwordField = document.getElementById('cancelPassword');
+            if (passwordField) {
+                passwordField.addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        checkPasswordAndCancel(slotKey);
+                    }
+                });
+            }
+        }
+        
+        // إغلاق نافذة الإلغاء
+        function closeCancelDialog() {
+            const dialog = document.querySelector('.fixed.inset-0');
+            if (dialog) {
+                dialog.remove();
+            }
+        }
+
+        // التحقق من كلمة المرور وإلغاء الحجز
+        function checkPasswordAndCancel(slotKey) {
+            const passwordField = document.getElementById('cancelPassword');
+            const errorDiv = document.getElementById('passwordError');
+            
+            if (!passwordField) return;
+            
+            const password = passwordField.value;
+            
+            if (password === '2410') {
+                // كلمة المرور صحيحة
+                confirmCancelBooking(slotKey);
+                closeCancelDialog();
+            } else {
+                // كلمة المرور خاطئة
+                if (errorDiv) {
+                    errorDiv.classList.remove('hidden');
+                }
+                passwordField.value = '';
+                passwordField.focus();
+                
+                // إضافة تأثير اهتزاز
+                const modal = document.querySelector('.fixed .bg-white');
+                if (modal) {
+                    modal.style.animation = 'shake 0.5s ease-in-out';
+                    setTimeout(() => {
+                        modal.style.animation = '';
+                    }, 500);
+                }
+            }
+        }
+
+        async function confirmCancelBooking(slotKey) {
+            delete bookings[slotKey];
+            await saveDataToStorage();
+            
+            if (selectedWeek) {
+                showScheduleTable();
+            }
+            updateSummaryForWeek();
+            showNotification('تم إلغاء الحجز بنجاح', 'success');
+        }
+
+        // عرض إحصائيات الشهور السابقة
+        function showPastStatistics() {
+            showPasswordDialog('إحصائيات الشهور السابقة', () => {
+                const allBookings = Object.entries(bookings);
+                executePastStatistics(allBookings);
+            });
+        }
+
+        // تنفيذ عرض الإحصائيات بعد التحقق من كلمة المرور
+        function executePastStatistics(allBookings) {
+            // تجميع الإحصائيات حسب المعلم
+            const teacherStats = {};
+            const now = new Date(); // الوقت الحالي بالضبط
+            
+            // إذا لم تكن هناك حجوزات، عرض رسالة ترحيبية
+            if (allBookings.length === 0) {
+                showModal('إحصائيات الفترة السابقة وحتى الآن', createEmptyStatisticsContent(), 'bg-blue-600');
+                return;
+            }
+            
+            allBookings.forEach(([key, booking]) => {
+                // تحليل تاريخ الحجز بشكل صحيح
+                const [day, month] = booking.dateStr.split('/').map(Number);
+                const currentYear = now.getFullYear();
+                const bookingDate = new Date(currentYear, month - 1, day);
+                
+                // إضافة الحصة للتاريخ لمقارنة أدق
+                const bookingHour = parseInt(booking.period) + 7; // افتراض أن الحصة الأولى في الساعة 8
+                bookingDate.setHours(bookingHour, 0, 0, 0);
+                
+                // التحقق من أن الحجز في الماضي أو حتى الآن
+                if (bookingDate <= now) {
+                    if (!teacherStats[booking.teacherName]) {
+                        teacherStats[booking.teacherName] = {
+                            count: 0,
+                            subjects: new Set(),
+                            months: new Set(),
+                            lessons: new Set(),
+                            dates: []
+                        };
+                    }
+                    teacherStats[booking.teacherName].count++;
+                    teacherStats[booking.teacherName].subjects.add(booking.subject);
+                    teacherStats[booking.teacherName].months.add(monthNames[month - 1]);
+                    teacherStats[booking.teacherName].lessons.add(booking.lesson);
+                    teacherStats[booking.teacherName].dates.push({
+                        date: booking.dateStr,
+                        day: booking.dayName,
+                        period: booking.period
+                    });
+                }
+            });
+            
+            if (Object.keys(teacherStats).length === 0) {
+                showModal('إحصائيات الفترة السابقة وحتى الآن', createEmptyStatisticsContent(), 'bg-blue-600');
+                return;
+            }
+            
+            // إنشاء نافذة الإحصائيات
+            showModal('إحصائيات الفترة السابقة وحتى الآن', createStatisticsContent(teacherStats), 'bg-blue-600');
+        }
+
+        // عرض الحجوزات المستقبلية لشهر
+        function showFutureBookings() {
+            const allBookings = Object.entries(bookings);
+            const today = new Date();
+            const oneMonthLater = new Date(today);
+            oneMonthLater.setMonth(today.getMonth() + 1);
+            
+            // فلترة الحجوزات المستقبلية للشهر القادم
+            const futureBookings = allBookings.filter(([key, booking]) => {
+                const bookingDate = parseBookingDate(booking.dateStr);
+                return bookingDate >= today && bookingDate <= oneMonthLater;
+            });
+            
+            if (futureBookings.length === 0) {
+                showNotification('لا توجد حجوزات مستقبلية للشهر القادم', 'error');
+                return;
+            }
+            
+            // ترتيب الحجوزات حسب التاريخ
+            futureBookings.sort(([keyA, bookingA], [keyB, bookingB]) => {
+                const dateA = parseBookingDate(bookingA.dateStr);
+                const dateB = parseBookingDate(bookingB.dateStr);
+                return dateA - dateB;
+            });
+            
+            showModal('الحجوزات المستقبلية (شهر)', createFutureBookingsContent(futureBookings), 'bg-green-600');
+        }
+
+        // عرض جميع الحجوزات
+        function showAllBookings() {
+            showPasswordDialog('جميع الحجوزات', () => {
+                const allBookings = Object.entries(bookings);
+                
+                // ترتيب الحجوزات حسب التاريخ (إذا كانت موجودة)
+                if (allBookings.length > 0) {
+                    allBookings.sort(([keyA, bookingA], [keyB, bookingB]) => {
+                        const dateA = parseBookingDate(bookingA.dateStr);
+                        const dateB = parseBookingDate(bookingB.dateStr);
+                        return dateA - dateB;
+                    });
+                }
+                
+                showModal('جميع الحجوزات', createAllBookingsContent(allBookings), 'bg-purple-600');
+            });
+        }
+
+        // دالة مساعدة لتحليل تاريخ الحجز
+        function parseBookingDate(dateStr) {
+            const [day, month] = dateStr.split('/').map(Number);
+            const currentYear = new Date().getFullYear();
+            return new Date(currentYear, month - 1, day);
+        }
+
+        // دالة مساعدة للحصول على اسم الشهر
+        function getMonthFromDate(date) {
+            return monthNames[date.getMonth()];
+        }
+
+        // إنشاء محتوى الإحصائيات
+        function createStatisticsContent(teacherStats) {
+            const now = new Date();
+            const currentTime = now.toLocaleString('ar-EG', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            
+            // تجميع إحصائيات المواد
+            const subjectStats = {};
+            Object.entries(teacherStats).forEach(([teacherName, stats]) => {
+                stats.subjects.forEach(subject => {
+                    if (!subjectStats[subject]) {
+                        subjectStats[subject] = {
+                            teachers: new Set(),
+                            totalBookings: 0,
+                            teacherDetails: {}
+                        };
+                    }
+                    subjectStats[subject].teachers.add(teacherName);
+                    
+                    // حساب عدد حجوزات هذا المعلم في هذه المادة
+                    const teacherBookingsInSubject = stats.dates.filter(booking => 
+                        // نحتاج للتحقق من المادة في الحجز الأصلي
+                        Object.values(bookings).some(b => 
+                            b.teacherName === teacherName && 
+                            b.subject === subject &&
+                            b.dateStr === booking.date &&
+                            b.period === booking.period
+                        )
+                    ).length;
+                    
+                    if (!subjectStats[subject].teacherDetails[teacherName]) {
+                        subjectStats[subject].teacherDetails[teacherName] = 0;
+                    }
+                    subjectStats[subject].teacherDetails[teacherName] += teacherBookingsInSubject;
+                    subjectStats[subject].totalBookings += teacherBookingsInSubject;
+                });
+            });
+            
+            // إعادة حساب إحصائيات المواد بشكل صحيح من البيانات الأصلية
+            const correctSubjectStats = {};
+            Object.entries(bookings).forEach(([key, booking]) => {
+                const [day, month] = booking.dateStr.split('/').map(Number);
+                const currentYear = now.getFullYear();
+                const bookingDate = new Date(currentYear, month - 1, day);
+                const bookingHour = parseInt(booking.period) + 7;
+                bookingDate.setHours(bookingHour, 0, 0, 0);
+                
+                // التحقق من أن الحجز في الماضي أو حتى الآن
+                if (bookingDate <= now) {
+                    const subject = booking.subject;
+                    const teacher = booking.teacherName;
+                    
+                    if (!correctSubjectStats[subject]) {
+                        correctSubjectStats[subject] = {
+                            teachers: new Set(),
+                            totalBookings: 0,
+                            teacherDetails: {}
+                        };
+                    }
+                    
+                    correctSubjectStats[subject].teachers.add(teacher);
+                    correctSubjectStats[subject].totalBookings++;
+                    
+                    if (!correctSubjectStats[subject].teacherDetails[teacher]) {
+                        correctSubjectStats[subject].teacherDetails[teacher] = 0;
+                    }
+                    correctSubjectStats[subject].teacherDetails[teacher]++;
+                }
+            });
+            
+            let content = `
+                <div class="space-y-6">
+                    <!-- إحصائيات المعلمين -->
+                    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg">
+                        <h3 class="text-lg font-bold text-blue-800 mb-2 text-center">📊 إحصائيات المعلمين</h3>
+                        <p class="text-sm text-blue-600 text-center mb-4">تم التحديث: ${currentTime}</p>
+                        <div class="grid gap-4">
+            `;
+            
+            // ترتيب المعلمين حسب عدد الحجوزات
+            const sortedTeachers = Object.entries(teacherStats).sort((a, b) => b[1].count - a[1].count);
+            
+            sortedTeachers.forEach(([teacherName, stats], index) => {
+                const rank = index + 1;
+                const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '👨‍🏫';
+                
+                // عرض آخر 3 حجوزات للمعلم
+                const recentBookings = stats.dates.slice(-3);
+                
+                content += `
+                    <div class="bg-white p-4 rounded-lg shadow-md border-r-4 border-blue-500">
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="font-bold text-gray-800">${medal} ${teacherName}</h4>
+                            <span class="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-bold">
+                                ${stats.count} حجز
+                            </span>
+                        </div>
+                        <div class="text-sm text-gray-600 space-y-2">
+                            <p><span class="font-semibold">📚 المواد:</span> ${Array.from(stats.subjects).join(', ')}</p>
+                            <p><span class="font-semibold">📖 الدروس:</span> ${Array.from(stats.lessons).slice(0, 3).join(', ')}${stats.lessons.size > 3 ? '...' : ''}</p>
+                            <p><span class="font-semibold">📅 الشهور:</span> ${Array.from(stats.months).join(', ')}</p>
+                            <div class="mt-2 pt-2 border-t border-gray-200">
+                                <p class="font-semibold text-gray-700 mb-1">آخر الحجوزات:</p>
+                                ${recentBookings.map(booking => 
+                                    `<span class="inline-block bg-gray-100 text-gray-700 px-2 py-1 rounded text-xs mr-1 mb-1">
+                                        ${booking.day} ${booking.date} - ح${booking.period}
+                                    </span>`
+                                ).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            // إحصائيات المواد
+            const sortedSubjects = Object.entries(correctSubjectStats).sort((a, b) => b[1].totalBookings - a[1].totalBookings);
+            
+            content += `
+                        </div>
+                    </div>
+                    
+                    <!-- إحصائيات المواد -->
+                    <div class="bg-gradient-to-r from-purple-50 to-violet-50 p-4 rounded-lg">
+                        <h3 class="text-lg font-bold text-purple-800 mb-4 text-center">📚 إحصائيات المواد الدراسية</h3>
+                        <div class="grid gap-4">
+            `;
+            
+            sortedSubjects.forEach(([subject, stats], index) => {
+                const rank = index + 1;
+                const subjectIcon = getSubjectIcon(subject);
+                const sortedTeachersInSubject = Object.entries(stats.teacherDetails).sort((a, b) => b[1] - a[1]);
+                
+                content += `
+                    <div class="bg-white p-4 rounded-lg shadow-md border-r-4 border-purple-500">
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="font-bold text-gray-800 flex items-center gap-2">
+                                <span class="text-2xl">${subjectIcon}</span>
+                                ${subject}
+                            </h4>
+                            <div class="flex gap-2">
+                                <span class="bg-purple-100 text-purple-800 px-3 py-1 rounded-full text-sm font-bold">
+                                    ${stats.totalBookings} حجز
+                                </span>
+                                <span class="bg-indigo-100 text-indigo-800 px-3 py-1 rounded-full text-sm font-bold">
+                                    ${stats.teachers.size} معلم
+                                </span>
+                            </div>
+                        </div>
+                        <div class="text-sm text-gray-600">
+                            <p class="font-semibold text-gray-700 mb-2">المعلمون وعدد حجوزاتهم:</p>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                ${sortedTeachersInSubject.map(([teacher, count]) => 
+                                    `<div class="flex items-center justify-between bg-gray-50 px-3 py-2 rounded-lg">
+                                        <span class="font-medium">👨‍🏫 ${teacher}</span>
+                                        <span class="bg-gray-200 text-gray-700 px-2 py-1 rounded-full text-xs font-bold">
+                                            ${count} حجز
+                                        </span>
+                                    </div>`
+                                ).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            const totalBookings = sortedTeachers.reduce((sum, [, stats]) => sum + stats.count, 0);
+            const totalSubjects = new Set();
+            const totalMonths = new Set();
+            
+            sortedTeachers.forEach(([, stats]) => {
+                stats.subjects.forEach(subject => totalSubjects.add(subject));
+                stats.months.forEach(month => totalMonths.add(month));
+            });
+            
+            content += `
+                        </div>
+                    </div>
+                    
+                    <!-- الإحصائيات العامة -->
+                    <div class="bg-gradient-to-r from-green-50 to-emerald-50 p-4 rounded-lg">
+                        <h4 class="text-lg font-bold text-green-800 mb-3 text-center">📈 الإحصائيات العامة</h4>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                            <div class="bg-white p-3 rounded-lg shadow">
+                                <div class="text-2xl font-bold text-blue-600">${sortedTeachers.length}</div>
+                                <div class="text-sm text-gray-600">معلم نشط</div>
+                            </div>
+                            <div class="bg-white p-3 rounded-lg shadow">
+                                <div class="text-2xl font-bold text-green-600">${totalBookings}</div>
+                                <div class="text-sm text-gray-600">إجمالي الحجوزات</div>
+                            </div>
+                            <div class="bg-white p-3 rounded-lg shadow">
+                                <div class="text-2xl font-bold text-purple-600">${totalSubjects.size}</div>
+                                <div class="text-sm text-gray-600">مادة مختلفة</div>
+                            </div>
+                            <div class="bg-white p-3 rounded-lg shadow">
+                                <div class="text-2xl font-bold text-orange-600">${totalMonths.size}</div>
+                                <div class="text-sm text-gray-600">شهر نشط</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            return content;
+        }
+        
+        // إنشاء محتوى فارغ للإحصائيات
+        function createEmptyStatisticsContent() {
+            const now = new Date();
+            const currentTime = now.toLocaleString('ar-EG', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            
+            return `
+                <div class="space-y-6">
+                    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 p-8 rounded-lg text-center">
+                        <div class="text-8xl mb-6">📊</div>
+                        <h3 class="text-2xl font-bold text-blue-800 mb-4">لا توجد إحصائيات بعد</h3>
+                        <p class="text-blue-600 text-lg mb-6">
+                            ابدأ بإضافة حجوزات لتظهر الإحصائيات هنا!
+                        </p>
+                        <p class="text-sm text-blue-500 mb-6">تم التحديث: ${currentTime}</p>
+                        
+                        <div class="grid md:grid-cols-3 gap-6 mt-8">
+                            <div class="bg-white p-6 rounded-lg shadow-md">
+                                <div class="text-4xl mb-3">👨‍🏫</div>
+                                <h4 class="font-bold text-gray-800 mb-2">إحصائيات المعلمين</h4>
+                                <p class="text-gray-600 text-sm">
+                                    ستظهر هنا أسماء المعلمين وعدد حجوزاتهم والمواد التي يدرسونها
+                                </p>
+                            </div>
+                            
+                            <div class="bg-white p-6 rounded-lg shadow-md">
+                                <div class="text-4xl mb-3">📚</div>
+                                <h4 class="font-bold text-gray-800 mb-2">إحصائيات المواد</h4>
+                                <p class="text-gray-600 text-sm">
+                                    ستظهر هنا المواد الدراسية وعدد الحجوزات لكل مادة والمعلمين المشاركين
+                                </p>
+                            </div>
+                            
+                            <div class="bg-white p-6 rounded-lg shadow-md">
+                                <div class="text-4xl mb-3">📈</div>
+                                <h4 class="font-bold text-gray-800 mb-2">الإحصائيات العامة</h4>
+                                <p class="text-gray-600 text-sm">
+                                    ستظهر هنا الأرقام الإجمالية للمعلمين والحجوزات والمواد والشهور النشطة
+                                </p>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-white p-6 rounded-lg shadow-md mt-6">
+                            <h4 class="font-bold text-gray-800 mb-3">كيفية بناء الإحصائيات:</h4>
+                            <div class="text-right text-gray-600 space-y-2">
+                                <p>1️⃣ أضف حجوزات جديدة من الصفحة الرئيسية</p>
+                                <p>2️⃣ املأ بيانات المعلم والمادة والدرس بدقة</p>
+                                <p>3️⃣ اختر الأسبوع واحجز الحصص المطلوبة</p>
+                                <p>4️⃣ احفظ البيانات لتظهر في الإحصائيات</p>
+                                <p>5️⃣ عد هنا لمشاهدة التقارير التفصيلية</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // دالة للحصول على أيقونة المادة
+        function getSubjectIcon(subject) {
+            const subjectIcons = {
+                'الرياضيات': '🔢',
+                'الفيزياء': '⚛️',
+                'الكيمياء': '🧪',
+                'الأحياء': '🧬',
+                'اللغة العربية': '📝',
+                'اللغة الإنجليزية': '🇬🇧',
+                'التاريخ': '📜',
+                'الجغرافيا': '🌍',
+                'التربية الإسلامية': '☪️',
+                'الحاسوب': '💻',
+                'الفنون': '🎨',
+                'الموسيقى': '🎵',
+                'الرياضة': '⚽',
+                'العلوم': '🔬',
+                'الاجتماعيات': '👥',
+                'الفلسفة': '🤔',
+                'علم النفس': '🧠'
+            };
+            
+            // البحث عن المادة بشكل جزئي
+            for (const [key, icon] of Object.entries(subjectIcons)) {
+                if (subject.includes(key) || key.includes(subject)) {
+                    return icon;
+                }
+            }
+            
+            // أيقونة افتراضية
+            return '📚';
+        }
+
+        // إنشاء محتوى الحجوزات المستقبلية
+        function createFutureBookingsContent(futureBookings) {
+            let content = `
+                <div class="space-y-4">
+                    <div class="bg-gradient-to-r from-green-50 to-emerald-50 p-4 rounded-lg">
+                        <h3 class="text-lg font-bold text-green-800 mb-4 text-center">📅 الحجوزات المستقبلية</h3>
+                        <div class="space-y-3">
+            `;
+            
+            futureBookings.forEach(([key, booking], index) => {
+                const bookingDate = parseBookingDate(booking.dateStr);
+                const isToday = bookingDate.toDateString() === new Date().toDateString();
+                const dayClass = isToday ? 'border-green-500 bg-green-50' : 'border-gray-200';
+                
+                content += `
+                    <div class="bg-white p-4 rounded-lg shadow-md border-r-4 ${dayClass}">
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="font-bold text-gray-800">👨‍🏫 ${booking.teacherName}</h4>
+                            <span class="text-sm text-gray-500">${isToday ? '🔥 اليوم' : ''}</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <p><span class="font-semibold">📚 المادة:</span> ${booking.subject}</p>
+                                <p><span class="font-semibold">📖 الدرس:</span> ${booking.lesson}</p>
+                                <p><span class="font-semibold">🎓 الصف:</span> ${booking.grade || 'غير محدد'}</p>
+                            </div>
+                            <div>
+                                <p><span class="font-semibold">📅 التاريخ:</span> ${booking.dayName} ${booking.dateStr}</p>
+                                <p><span class="font-semibold">⏰ الحصة:</span> ${booking.period}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            content += `
+                        </div>
+                    </div>
+                    <div class="text-center text-gray-600">
+                        <p class="text-lg">إجمالي الحجوزات المستقبلية: <span class="font-bold text-green-600">${futureBookings.length}</span></p>
+                    </div>
+                </div>
+            `;
+            
+            return content;
+        }
+
+        // إنشاء محتوى جميع الحجوزات
+        function createAllBookingsContent(allBookings) {
+            // إذا لم تكن هناك حجوزات
+            if (allBookings.length === 0) {
+                return `
+                    <div class="space-y-6">
+                        <div class="bg-gradient-to-r from-purple-50 to-violet-50 p-8 rounded-lg text-center">
+                            <div class="text-8xl mb-6">📋</div>
+                            <h3 class="text-2xl font-bold text-purple-800 mb-4">لا توجد حجوزات بعد</h3>
+                            <p class="text-purple-600 text-lg mb-6">
+                                ابدأ بإضافة أول حجز لك في مركز مصادر التعلم!
+                            </p>
+                            <div class="bg-white p-6 rounded-lg shadow-md">
+                                <h4 class="font-bold text-gray-800 mb-3">كيفية إضافة حجز:</h4>
+                                <div class="text-right text-gray-600 space-y-2">
+                                    <p>1️⃣ املأ بيانات المعلم والمادة والدرس</p>
+                                    <p>2️⃣ اختر الصف والشعبة</p>
+                                    <p>3️⃣ اختر الأسبوع المطلوب</p>
+                                    <p>4️⃣ انقر على الحصة المتاحة في الجدول</p>
+                                    <p>5️⃣ احفظ البيانات</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            let content = `
+                <div class="space-y-4">
+                    <div class="bg-gradient-to-r from-purple-50 to-violet-50 p-4 rounded-lg">
+                        <h3 class="text-lg font-bold text-purple-800 mb-4 text-center">📋 جميع الحجوزات</h3>
+                        <div class="max-h-96 overflow-y-auto space-y-3">
+            `;
+            
+            const today = new Date();
+            
+            allBookings.forEach(([key, booking], index) => {
+                const bookingDate = parseBookingDate(booking.dateStr);
+                const isPast = bookingDate < today;
+                const isToday = bookingDate.toDateString() === today.toDateString();
+                
+                let statusClass, statusText, statusIcon;
+                if (isToday) {
+                    statusClass = 'border-orange-500 bg-orange-50';
+                    statusText = 'اليوم';
+                    statusIcon = '🔥';
+                } else if (isPast) {
+                    statusClass = 'border-gray-400 bg-gray-50';
+                    statusText = 'منتهي';
+                    statusIcon = '✅';
+                } else {
+                    statusClass = 'border-green-500 bg-green-50';
+                    statusText = 'مستقبلي';
+                    statusIcon = '📅';
+                }
+                
+                content += `
+                    <div class="bg-white p-4 rounded-lg shadow-md border-r-4 ${statusClass}">
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="font-bold text-gray-800">👨‍🏫 ${booking.teacherName}</h4>
+                            <span class="text-sm px-2 py-1 rounded-full bg-gray-100 text-gray-700">
+                                ${statusIcon} ${statusText}
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <p><span class="font-semibold">📚 المادة:</span> ${booking.subject}</p>
+                                <p><span class="font-semibold">📖 الدرس:</span> ${booking.lesson}</p>
+                                <p><span class="font-semibold">🎓 الصف:</span> ${booking.grade || 'غير محدد'}</p>
+                            </div>
+                            <div>
+                                <p><span class="font-semibold">📅 التاريخ:</span> ${booking.dayName} ${booking.dateStr}</p>
+                                <p><span class="font-semibold">⏰ الحصة:</span> ${booking.period}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            content += `
+                        </div>
+                    </div>
+                    <div class="text-center text-gray-600">
+                        <p class="text-lg">إجمالي الحجوزات: <span class="font-bold text-purple-600">${allBookings.length}</span></p>
+                    </div>
+                </div>
+            `;
+            
+            return content;
+        }
+
+        // عرض النافذة المنبثقة
+        function showModal(title, content, headerClass) {
+            const modal = document.createElement('div');
+            modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4';
+            modal.innerHTML = `
+                <div class="bg-white rounded-2xl max-w-4xl w-full max-h-full overflow-hidden shadow-2xl transform scale-0 transition-all duration-300">
+                    <div class="${headerClass} text-white p-6">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-2xl font-bold">${title}</h2>
+                            <button onclick="closeModal(this)" class="text-white hover:text-gray-200 text-3xl font-bold">×</button>
+                        </div>
+                    </div>
+                    <div class="p-6 max-h-96 overflow-y-auto">
+                        ${content}
+                    </div>
+                    <div class="p-6 border-t bg-gray-50 text-center">
+                        <button onclick="closeModal(this)" class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2 rounded-lg font-bold transition-all">
+                            إغلاق
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            document.body.appendChild(modal);
+            
+            // تأثير الظهور
+            setTimeout(() => {
+                modal.querySelector('.bg-white').style.transform = 'scale(1)';
+            }, 100);
+        }
+
+        // إغلاق النافذة المنبثقة
+        function closeModal(button) {
+            const modal = button.closest('.fixed');
+            modal.querySelector('.bg-white').style.transform = 'scale(0)';
+            setTimeout(() => {
+                modal.remove();
+            }, 300);
+        }
+
+        // إظهار نافذة كلمة المرور
+        function showPasswordDialog(title, onSuccess) {
+            const passwordDialog = document.createElement('div');
+            passwordDialog.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
+            passwordDialog.innerHTML = `
+                <div class="bg-white rounded-2xl p-8 max-w-md mx-4 shadow-2xl transform scale-0 transition-all duration-300">
+                    <div class="text-center mb-6">
+                        <div class="text-6xl mb-4">🔐</div>
+                        <h3 class="text-2xl font-bold text-gray-800 mb-2">${title}</h3>
+                        <p class="text-gray-600">يرجى إدخال كلمة المرور للوصول</p>
+                    </div>
+                    
+                    <div class="mb-6">
+                        <label for="accessPassword" class="block text-sm font-medium text-gray-700 mb-2">كلمة المرور</label>
+                        <input type="password" id="accessPassword" 
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-center text-lg"
+                               placeholder="أدخل كلمة المرور">
+                        <div id="accessPasswordError" class="text-red-500 text-sm mt-2 hidden">كلمة المرور غير صحيحة!</div>
+                    </div>
+                    
+                    <div class="flex gap-4 justify-end">
+                        <button type="button" onclick="closePasswordDialog()" 
+                                class="px-6 py-3 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-all font-bold">
+                            إلغاء
+                        </button>
+                        <button type="button" onclick="checkAccessPassword('${title}', ${onSuccess})" 
+                                class="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-all font-bold">
+                            🔓 دخول
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            document.body.appendChild(passwordDialog);
+            
+            // تأثير الظهور
+            setTimeout(() => {
+                passwordDialog.querySelector('.bg-white').style.transform = 'scale(1)';
+                const passwordField = document.getElementById('accessPassword');
+                if (passwordField) {
+                    passwordField.focus();
+                }
+            }, 100);
+            
+            // إضافة مستمع للضغط على Enter
+            const passwordField = document.getElementById('accessPassword');
+            if (passwordField) {
+                passwordField.addEventListener('keypress', function(e) {
+                    if (e.key === 'Enter') {
+                        checkAccessPassword(title, onSuccess);
+                    }
+                });
+            }
+        }
+
+        // إغلاق نافذة كلمة المرور
+        function closePasswordDialog() {
+            const dialog = document.querySelector('.fixed.inset-0');
+            if (dialog) {
+                dialog.querySelector('.bg-white').style.transform = 'scale(0)';
+                setTimeout(() => {
+                    dialog.remove();
+                }, 300);
+            }
+        }
+
+        // التحقق من كلمة المرور للوصول
+        function checkAccessPassword(title, onSuccess) {
+            const passwordField = document.getElementById('accessPassword');
+            const errorDiv = document.getElementById('accessPasswordError');
+            
+            if (!passwordField) return;
+            
+            const password = passwordField.value;
+            
+            if (password === '2410') {
+                // كلمة المرور صحيحة
+                closePasswordDialog();
+                onSuccess();
+                showNotification('تم الدخول بنجاح! 🎉', 'success');
+            } else {
+                // كلمة المرور خاطئة
+                if (errorDiv) {
+                    errorDiv.classList.remove('hidden');
+                }
+                passwordField.value = '';
+                passwordField.focus();
+                
+                // إضافة تأثير اهتزاز
+                const modal = document.querySelector('.fixed .bg-white');
+                if (modal) {
+                    modal.style.animation = 'shake 0.5s ease-in-out';
+                    setTimeout(() => {
+                        modal.style.animation = '';
+                    }, 500);
+                }
+            }
+        }
+
+        // إظهار الإشعارات
+        function showNotification(message, type) {
+            const notification = document.createElement('div');
+            notification.className = `fixed top-8 left-1/2 transform -translate-x-1/2 px-8 py-4 rounded-2xl text-white font-bold z-50 shadow-2xl transition-all duration-500 ${
+                type === 'success' ? 'bg-gradient-to-r from-green-500 to-green-600' : 'bg-gradient-to-r from-red-500 to-red-600'
+            }`;
+            
+            notification.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <span class="text-2xl animate-bounce">${type === 'success' ? '✅' : '❌'}</span>
+                    <span class="text-lg">${message}</span>
+                </div>
+            `;
+            
+            // تأثير الظهور
+            notification.style.opacity = '0';
+            notification.style.transform = 'translate(-50%, -100px) scale(0.8)';
+            
+            document.body.appendChild(notification);
+            
+            // تحريك الظهور
+            setTimeout(() => {
+                notification.style.opacity = '1';
+                notification.style.transform = 'translate(-50%, 0) scale(1)';
+            }, 100);
+            
+            // تأثير الاختفاء
+            setTimeout(() => {
+                notification.style.opacity = '0';
+                notification.style.transform = 'translate(-50%, -100px) scale(0.8)';
+                setTimeout(() => {
+                    notification.remove();
+                }, 500);
+            }, 3000); // مدة أقصر للسرعة
+        }
+
+        // تحديد ما إذا كان يمكن الحجز في أسبوع معين
+        function canBookInWeek(weekNumber) {
+            const today = new Date();
+            const currentDay = today.getDay(); // 0 = الأحد، 4 = الخميس
+            
+            // حساب الأسبوع الحالي
+            const currentWeekStart = getDateOfWeek(getCurrentWeekNumber());
+            const selectedWeekStart = getDateOfWeek(weekNumber);
+            
+            // حساب الفرق بالأسابيع
+            const weeksDiff = Math.floor((selectedWeekStart - currentWeekStart) / (7 * 24 * 60 * 60 * 1000));
+            
+            if (weeksDiff < 0) {
+                // أسبوع في الماضي - لا يمكن الحجز
+                return false;
+            } else if (weeksDiff === 0) {
+                // الأسبوع الحالي - يمكن الحجز في أي وقت
+                return true;
+            } else if (weeksDiff === 1) {
+                // الأسبوع التالي - يمكن الحجز من الخميس فقط
+                return currentDay >= 4; // الخميس=4، الجمعة=5، السبت=6
+            } else {
+                // أسابيع أبعد - لا يمكن الحجز بعد
+                return false;
+            }
+        }
+        
+        // الحصول على رقم الأسبوع الحالي
+        function getCurrentWeekNumber() {
+            const today = new Date();
+            const currentYear = today.getFullYear();
+            
+            // تحديد السنة الدراسية
+            let academicYear;
+            if (today.getMonth() >= 8) {
+                academicYear = currentYear;
+            } else {
+                academicYear = currentYear - 1;
+            }
+            
+            // بداية السنة الدراسية
+            const septemberFirst = new Date(academicYear, 8, 1);
+            const firstSunday = new Date(septemberFirst);
+            const dayOfWeek = septemberFirst.getDay();
+            if (dayOfWeek !== 0) {
+                firstSunday.setDate(septemberFirst.getDate() + (7 - dayOfWeek));
+            }
+            
+            // حساب رقم الأسبوع الحالي
+            const weeksDiff = Math.floor((today - firstSunday) / (7 * 24 * 60 * 60 * 1000));
+            return weeksDiff + 1;
+        }
+
+        // تحديث مستمر للحماية من الأسابيع المنتهية
+        function updateWeekDropdownPeriodically() {
+            const currentSelection = document.getElementById('weekDropdown').value;
+            generateWeekDropdown();
+            
+            // إذا كان الأسبوع المحدد لا يمكن الحجز فيه، قم بإلغاء التحديد
+            if (currentSelection && selectedWeekNumber) {
+                if (!canBookInWeek(selectedWeekNumber)) {
+                    // لا يمكن الحجز في هذا الأسبوع - إلغاء التحديد وإخفاء الجدول
+                    document.getElementById('weekDropdown').value = '';
+                    document.getElementById('scheduleTable').classList.add('hidden');
+                    selectedWeek = null;
+                    selectedWeekNumber = null;
+                    updateSummaryForWeek();
+                    
+                    const today = new Date();
+                    const currentDay = today.getDay();
+                    
+                    if (currentDay >= 4) {
+                        showNotification('يمكنك الآن الحجز للأسبوع التالي! 📅', 'success');
+                    } else {
+                        showNotification('تم تحديث النظام - يمكنك الحجز للأسبوع الحالي في أي وقت 📋', 'success');
+                    }
+                }
+            }
+        }
+
+        // فحص مستمر للحجوزات في الأسابيع المنتهية
+        function checkAndBlockExpiredBookings() {
+            const now = new Date();
+            let hasExpiredBookings = false;
+            
+            // فحص جميع الحجوزات
+            Object.entries(bookings).forEach(([slotKey, booking]) => {
+                const [day, month] = booking.dateStr.split('/').map(Number);
+                const currentYear = now.getFullYear();
+                const bookingDate = new Date(currentYear, month - 1, day);
+                
+                // إضافة الحصة للتاريخ
+                const bookingHour = parseInt(booking.period) + 7;
+                bookingDate.setHours(bookingHour, 0, 0, 0);
+                
+                // إذا كان الحجز في الماضي ولكن لا يزال قابلاً للتعديل
+                if (bookingDate < now) {
+                    hasExpiredBookings = true;
+                }
+            });
+            
+            // تحديث الجدول إذا كان معروضاً وانتهى الأسبوع
+            if (selectedWeek) {
+                const weekEnd = new Date(selectedWeek);
+                weekEnd.setDate(selectedWeek.getDate() + 4);
+                
+                if (weekEnd < now) {
+                    updateWeekDropdownPeriodically();
+                }
+            }
+        }
+
+        // مراقبة مستمرة للوقت والتحديث التلقائي
+        function startContinuousMonitoring() {
+            // تحديث كل دقيقة
+            setInterval(() => {
+                updateWeekDropdownPeriodically();
+                checkAndBlockExpiredBookings();
+            }, 60 * 1000); // كل دقيقة
+            
+            // تحديث كل 10 ثوان للحماية المكثفة
+            setInterval(() => {
+                checkAndBlockExpiredBookings();
+            }, 10 * 1000); // كل 10 ثوان
+            
+            // تحديث فوري عند تغيير التبويب أو العودة للصفحة
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden) {
+                    updateWeekDropdownPeriodically();
+                    checkAndBlockExpiredBookings();
+                }
+            });
+            
+            // تحديث عند التركيز على النافذة
+            window.addEventListener('focus', function() {
+                updateWeekDropdownPeriodically();
+                checkAndBlockExpiredBookings();
+            });
+        }
+
+        // مراقبة التخزين المحلي
+        function startLocalStorageMonitoring() {
+            // فحص حالة التخزين المحلي بشكل دوري
+            setInterval(() => {
+                const wasOnline = storageStatus.isOnline;
+                checkLocalStorage();
+                
+                if (wasOnline !== storageStatus.isOnline) {
+                    updateConnectionIndicator();
+                    if (storageStatus.isOnline) {
+                        showNotification('التخزين المحلي متاح الآن! 💾', 'success');
+                    } else {
+                        showNotification('تحذير: التخزين المحلي غير متاح! ⚠️', 'error');
+                    }
+                }
+            }, 30000); // كل 30 ثانية
+            
+            // مراقبة تغييرات التخزين المحلي
+            window.addEventListener('storage', (e) => {
+                if (e.key && e.key.startsWith('school_')) {
+                    console.log('🔄 تم تحديث البيانات من نافذة أخرى');
+                    updateConnectionIndicator();
+                }
+            });
+        }
+        
+        // حفظ تلقائي محسن
+        function startAutoSave() {
+            // حفظ تلقائي عند تغيير البيانات
+            let saveTimeout;
+            
+            function scheduleSave() {
+                clearTimeout(saveTimeout);
+                saveTimeout = setTimeout(async () => {
+                    if (Object.keys(bookings).length > 0 && storageStatus.isOnline) {
+                        await saveDataToStorage();
+                    }
+                }, STORAGE_CONFIG.autoSaveInterval);
+            }
+            
+            // مراقبة تغييرات البيانات
+            const originalBookings = bookings;
+            Object.defineProperty(window, 'bookings', {
+                get: () => originalBookings,
+                set: (value) => {
+                    Object.assign(originalBookings, value);
+                    scheduleSave();
+                }
+            });
+            
+            // حفظ دوري للأمان
+            setInterval(async () => {
+                if (Object.keys(bookings).length > 0 && storageStatus.isOnline) {
+                    await saveDataToStorage();
+                }
+            }, STORAGE_CONFIG.backupInterval);
+        }
+
+        // تهيئة الصفحة مع التخزين المحلي المحسن
+        document.addEventListener('DOMContentLoaded', async function() {
+            console.log('🚀 بدء تهيئة نظام التخزين المحلي المحسن...');
+            
+            try {
+                // تحميل البيانات من التخزين المحلي
+                const loadSuccess = await loadSavedData();
+                
+                if (!loadSuccess) {
+                    // محاولة استعادة من النسخة الاحتياطية
+                    const restored = restoreFromBackup();
+                    if (!restored) {
+                        console.log('🆕 بدء بقاعدة بيانات جديدة');
+                    }
+                }
+                
+                // إعداد الواجهة
+                generateWeekDropdown();
+                updateSummaryForWeek();
+                
+                // بدء مراقبة التخزين المحلي
+                updateConnectionIndicator();
+                startLocalStorageMonitoring();
+                
+                // بدء المراقبة المستمرة
+                startContinuousMonitoring();
+                
+                // بدء الحفظ التلقائي المحسن
+                startAutoSave();
+                
+                // تحديث فوري أول مرة
+                setTimeout(() => {
+                    updateWeekDropdownPeriodically();
+                    checkAndBlockExpiredBookings();
+                }, 500);
+                
+
+                
+            } catch (error) {
+                console.error('❌ خطأ في تهيئة التخزين المحلي:', error);
+                showNotification('⚠️ خطأ في النظام - يرجى إعادة تحميل الصفحة', 'error');
+                
+                // الرجوع للوضع الأساسي
+                bookings = {};
+                savedBookingData = {};
+                generateWeekDropdown();
+                updateSummaryForWeek();
+                updateConnectionIndicator();
+            }
+        });
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9952d1b1258d5fad',t:'MTc2MTU3NDY2OS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
